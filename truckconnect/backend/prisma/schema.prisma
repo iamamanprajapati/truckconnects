@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TRUCK_OWNER
+  CARGO_SENDER
+  ADMIN
+}
+
+enum TruckType {
+  FULL_TRUCK
+  MINI_TRUCK
+  CHHOTA_HAATHI
+  PICKUP
+  TEMPO
+}
+
+enum TripStatus {
+  AVAILABLE
+  PARTIALLY_BOOKED
+  FULLY_BOOKED
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  ADVANCE_PAID
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentStatus {
+  PENDING
+  ADVANCE_PAID
+  FULLY_PAID
+  REFUNDED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  phone         String   @unique
+  email         String?  @unique
+  role          Role
+  city          String
+  profilePhoto  String?
+  isVerified    Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  averageRating Float    @default(0)
+  totalRatings  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  trucks          Truck[]
+  trips           Trip[]         @relation("TripOwner")
+  bookings        Booking[]      @relation("BookingSender")
+  reviewsGiven    Review[]       @relation("Reviewer")
+  reviewsReceived Review[]       @relation("Reviewee")
+  notifications  Notification[]
+  transactions   Transaction[]
+}
+
+model Truck {
+  id              String    @id @default(cuid())
+  ownerId         String
+  owner           User      @relation(fields: [ownerId], references: [id])
+  truckNumber     String    @unique
+  truckType       TruckType
+  capacityTons    Float
+  bodyType        String
+  photoUrl        String?
+  rcDocUrl        String?
+  insuranceDocUrl String?
+  isVerified      Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+
+  trips Trip[]
+}
+
+model Trip {
+  id               String     @id @default(cuid())
+  truckId          String
+  truck            Truck      @relation(fields: [truckId], references: [id])
+  ownerId          String
+  owner            User       @relation("TripOwner", fields: [ownerId], references: [id])
+
+  fromCity         String
+  fromState        String
+  fromLat          Float
+  fromLng          Float
+  toCity           String
+  toState          String
+  toLat            Float
+  toLng            Float
+  distanceKm       Float
+
+  departureDate    DateTime
+  estimatedArrival DateTime
+  availableCapacity Float
+  totalCapacity    Float
+  pricePerTon      Float
+  totalPrice       Float?
+
+  status           TripStatus @default(AVAILABLE)
+  trackingCode     String     @unique @default(cuid())
+
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  bookings         Booking[]
+  locations        Location[]
+}
+
+model Booking {
+  id                  String        @id @default(cuid())
+  tripId              String
+  trip                Trip          @relation(fields: [tripId], references: [id])
+  senderId            String
+  sender              User          @relation("BookingSender", fields: [senderId], references: [id])
+
+  pickupCity          String
+  dropCity            String
+  cargoWeight         Float
+  cargoType           String
+  cargoDescription    String?
+
+  agreedPrice         Float
+  advanceAmount       Float
+
+  status              BookingStatus @default(PENDING)
+  paymentStatus       PaymentStatus @default(PENDING)
+
+  specialInstructions String?
+
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  payment             Transaction?
+  review              Review?
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id])
+  latitude  Float
+  longitude Float
+  speedKmh  Float    @default(0)
+  address   String?
+  isHalted  Boolean  @default(false)
+  timestamp DateTime @default(now())
+
+  @@index([tripId, timestamp])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  booking    Booking  @relation(fields: [bookingId], references: [id])
+  reviewerId String
+  reviewer   User     @relation("Reviewer", fields: [reviewerId], references: [id])
+  revieweeId String
+  reviewee   User     @relation("Reviewee", fields: [revieweeId], references: [id])
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+}
+
+model Transaction {
+  id                String   @id @default(cuid())
+  bookingId         String   @unique
+  booking           Booking  @relation(fields: [bookingId], references: [id])
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+
+  amount            Float
+  type              String
+  status            String
+
+  createdAt         DateTime @default(now())
+}
+
+model Notification {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  title        String
+  titleHindi   String
+  message      String
+  messageHindi String
+  type         String
+  isRead       Boolean  @default(false)
+  data         Json?
+  createdAt    DateTime @default(now())
+}
+
+model OTP {
+  id        String   @id @default(cuid())
+  phone     String
+  otp       String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([phone, isUsed])
+}
